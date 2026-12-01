@@ -6,6 +6,7 @@ Serial serial;
 boolean ledState = false;
 boolean gradientMode = false;
 float hueShift = 0;
+int lastColorSent = -1;
 
 // Кнопки
 float btnW = 120;
@@ -19,6 +20,7 @@ void setup() {
   size(520, 360);
   smooth(8);
   colorMode(RGB, 255);
+  frameRate(30);
 
   onX = 40;
   onY = 180;
@@ -29,11 +31,13 @@ void setup() {
 
   String port = Serial.list()[0];
   serial = new Serial(this, port, 9600);
+  delay(1500);  // чекаємо ресет Nanit після відкриття порту
 }
 
 void draw() {
   if (gradientMode) {
-    hueShift = (hueShift + 1.2) % 360;
+    hueShift = (hueShift + 3) % 360;
+    sendColor(currentLedColor());
   }
 
   drawBackground();
@@ -43,6 +47,17 @@ void draw() {
   drawGradientButton(gradX, gradY, btnW, btnH, gradPressed || hit(gradX, gradY), gradPressed);
   drawButton(offX, offY, btnW, btnH, color(231, 76, 60), color(192, 57, 43), "OFF", offPressed || hit(offX, offY), offPressed);
   drawStatusBar();
+}
+
+void sendColor(color c) {
+  int packed = ((int)red(c) << 16) | ((int)green(c) << 8) | (int)blue(c);
+  if (packed == lastColorSent) return;
+  lastColorSent = packed;
+
+  serial.write('C');
+  serial.write((int)red(c));
+  serial.write((int)green(c));
+  serial.write((int)blue(c));
 }
 
 void drawBackground() {
@@ -165,7 +180,6 @@ void drawGradientButton(float x, float y, float w, float h, boolean hot, boolean
   fill(40, 30, 70);
   rect(x, drawY + depth, w, h, 16);
 
-  // rainbow face
   for (int i = 0; i < w; i++) {
     float hue = (map(i, 0, w, 0, 360) + (gradientMode ? hueShift : 0)) % 360;
     colorMode(HSB, 360, 255, 255);
@@ -174,10 +188,7 @@ void drawGradientButton(float x, float y, float w, float h, boolean hot, boolean
     line(x + i, drawY, x + i, drawY + h);
   }
 
-  // round mask edges (dark corners soft overlay)
   noStroke();
-  fill(12, 14, 22);
-  // leave corners to rim stroke; add gloss
   fill(255, pressed ? 30 : 80);
   rect(x + 10, drawY + 6, w - 20, h * 0.28, 12);
 
@@ -243,22 +254,24 @@ boolean hit(float x, float y) {
 void mousePressed() {
   if (hit(onX, onY)) {
     onPressed = true;
-    serial.write('1');
-    ledState = true;
     gradientMode = false;
+    ledState = true;
+    lastColorSent = -1;
+    serial.write('1');
   }
   if (hit(gradX, gradY)) {
     gradPressed = true;
-    serial.write('2');
-    ledState = true;
     gradientMode = true;
+    ledState = true;
     hueShift = 0;
+    lastColorSent = -1;
   }
   if (hit(offX, offY)) {
     offPressed = true;
-    serial.write('0');
-    ledState = false;
     gradientMode = false;
+    ledState = false;
+    lastColorSent = -1;
+    serial.write('0');
   }
 }
 
